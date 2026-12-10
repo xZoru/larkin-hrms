@@ -586,6 +586,49 @@ class PayrollController extends Controller
         return round($total, 2);
     }
 
+    public function destroyStoreCredit(StoreCredit $storeCredit)
+    {
+        $companyId = auth()->user()->getCurrentCompanyId();
+        if ($storeCredit->company_id !== $companyId) {
+            abort(403, 'You are not authorized to delete this store credit.');
+        }
+
+        if ($storeCredit->payroll_id) {
+            $payroll = Payroll::where('id', $storeCredit->payroll_id)
+                ->where('company_id', $companyId)
+                ->firstOrFail();
+
+            if ($payroll->status !== 'Draft') {
+                return back()->with('error', 'This store credit is part of a finalized payrun and cannot be deleted.');
+            }
+
+            $payrollItem = PayrollItem::where('payroll_id', $payroll->id)
+                ->where('employee_id', $storeCredit->employee_id)
+                ->first();
+
+            if ($payrollItem) {
+                $earningsAndDeductions = [
+                    'basic_pay' => $payrollItem->basic_pay,
+                    'overtime_pay' => $payrollItem->overtime_pay,
+                    'sunday_pay' => $payrollItem->sunday_pay,
+                    'holiday_pay' => $payrollItem->holiday_pay,
+                    'leave_pay' => $payrollItem->leave_pay,
+                    'allowance' => $payrollItem->allowance,
+                    'ncsl' => $payrollItem->ncsl,
+                    'loan_deduction' => $payrollItem->loan_deduction,
+                    'other_deductions' => max(0, (float) $payrollItem->other_deductions - (float) $storeCredit->amount),
+                ];
+                $amounts = $this->calculatePayrollAmounts($payrollItem->employee, $earningsAndDeductions);
+                $payrollItem->update(array_merge($earningsAndDeductions, $amounts));
+                $this->syncPayrollTotals($payroll);
+            }
+        }
+
+        $storeCredit->delete();
+
+        return back()->with('success', 'Store credit entry deleted.');
+    }
+
     // ============ SHOW PAYROLL ============
     public function show(Payroll $payroll)
     {

@@ -29,6 +29,9 @@
     .store-credit-table tbody tr:hover { background: #fafcff; }
     .store-credit-employee { color: #111827; font-weight: 600; }
     .store-credit-amount { color: #111827; font-variant-numeric: tabular-nums; font-weight: 600; }
+    .store-credit-delete { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; color: #6b7280; font: inherit; font-size: 12px; transition: all .15s; }
+    .store-credit-delete:hover { border-color: #fecaca; background: #fef2f2; color: #b91c1c; }
+    .store-credit-locked { color: #9ca3af; font-size: 12px; white-space: nowrap; }
     .store-credit-empty { padding: 40px 20px !important; color: #6b7280 !important; text-align: center; }
     .store-credit-results { position: absolute; z-index: 20; top: calc(100% + 5px); left: 0; width: 100%; max-height: 240px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; box-shadow: 0 10px 24px rgba(15, 23, 42, .12); }
     .store-credit-result { display: block; width: 100%; padding: 10px 12px; border: 0; background: transparent; color: #374151; text-align: left; font-size: 13px; }
@@ -78,12 +81,27 @@
     <section class="store-credit-card">
         <div class="store-credit-card-header"><h2>Recent entries</h2><p>Store credits entered for this company.</p></div>
         <div class="store-credit-table-wrap"><table class="store-credit-table">
-            <thead><tr><th>Employee</th><th style="text-align:right">Amount</th><th>Payrun</th><th>Date entered</th></tr></thead>
+            <thead><tr><th>Employee</th><th style="text-align:right">Amount</th><th>Payrun</th><th>Date entered</th><th></th></tr></thead>
             <tbody>
             @forelse($storeCredits as $credit)
-                <tr><td class="store-credit-employee">{{ $credit->employee->full_name }}</td><td class="store-credit-amount" style="text-align:right">K {{ number_format($credit->amount, 2) }}</td><td>{{ $credit->payroll ? 'FN ' . $credit->payroll->fortnight_number : 'Next fortnightly payrun' }}</td><td>{{ $credit->created_at->format('d M Y') }}</td></tr>
+                <tr>
+                    <td class="store-credit-employee">{{ $credit->employee->full_name }}</td>
+                    <td class="store-credit-amount" style="text-align:right">K {{ number_format($credit->amount, 2) }}</td>
+                    <td>{{ $credit->payroll ? 'FN ' . $credit->payroll->fortnight_number : 'Next fortnightly payrun' }}</td>
+                    <td>{{ $credit->created_at->format('d M Y') }}</td>
+                    <td style="text-align:right">
+                        @if(!$credit->payroll || $credit->payroll->status === 'Draft')
+                            <form method="POST" action="{{ route('store-credit.destroy', $credit) }}" onsubmit="return confirm('Delete this store credit entry?')">
+                                @csrf @method('DELETE')
+                                <button type="submit" class="store-credit-delete"><i class="fas fa-trash-can"></i> Delete</button>
+                            </form>
+                        @else
+                            <span class="store-credit-locked" title="This entry is included in a finalized payrun">Finalized</span>
+                        @endif
+                    </td>
+                </tr>
             @empty
-                <tr><td colspan="4" class="store-credit-empty"><i class="fas fa-receipt mb-2 block text-lg text-gray-400"></i>No store credits have been entered yet.</td></tr>
+                <tr><td colspan="5" class="store-credit-empty"><i class="fas fa-receipt mb-2 block text-lg text-gray-400"></i>No store credits have been entered yet.</td></tr>
             @endforelse
             </tbody>
         </table></div>
