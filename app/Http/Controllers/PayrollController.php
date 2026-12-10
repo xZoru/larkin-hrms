@@ -306,7 +306,7 @@ class PayrollController extends Controller
         }
 
         $loanDeduction = $this->calculateLoanDeduction($employee, $payrollId);
-        $otherDeductions = 0;
+        $otherDeductions = $this->calculateStoreCreditDeduction($employee, $payrollId);
 
         // Gross Pay uses the REGULAR pay (which may be grossed up for expats)
         $grossPay = $regularPay + $overtimePay + $sundayPay + $holidayPay + $allowance;
@@ -321,6 +321,7 @@ class PayrollController extends Controller
             'holiday_pay' => $holidayPay,
             'allowance' => $allowance,
             'loan_deduction' => $loanDeduction,
+            'other_deductions' => $otherDeductions,
         ]);
         $regularPay = $amounts['regular_pay'];
         $grossPay = $amounts['gross_wage'];
@@ -556,6 +557,25 @@ class PayrollController extends Controller
         }
 
         return $totalDeduction;
+    }
+
+    private function calculateStoreCreditDeduction($employee, $payrollId = null)
+    {
+        $credits = Loan::where('company_id', $employee->company_id)
+            ->where('employee_id', $employee->id)
+            ->where('loan_type', 'Store Credit')
+            ->where('status', 'Released')
+            ->where('remaining_balance', '>', 0)
+            ->get();
+
+        $total = 0;
+        foreach ($credits as $credit) {
+            $deduction = min((float) $credit->deduction_per_cutoff, (float) $credit->remaining_balance);
+            $total += $deduction;
+            $credit->addPayment($deduction, $payrollId, 'Store credit deduction from payroll');
+        }
+
+        return round($total, 2);
     }
 
     // ============ SHOW PAYROLL ============

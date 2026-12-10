@@ -137,7 +137,7 @@
         <!-- Loan Dropdown -->
         @can('view-loans')
         <div class="nav-section">
-            <div class="sidebar-dropdown" x-data="{ open: {{ request()->routeIs('loan-requests.*') || request()->routeIs('loan-management.*') ? 'true' : 'false' }} }">
+            <div class="sidebar-dropdown" x-data="{ open: {{ request()->routeIs('loan-requests.*') || request()->routeIs('loan-management.*') || request()->routeIs('store-credit.*') ? 'true' : 'false' }} }">
                 <button @click="open = !open" class="sidebar-link" :class="{ 'active': open }">
                     <i class="fas fa-hand-holding-usd"></i>
                     <span>Loan</span>
@@ -151,6 +151,10 @@
                     <a href="{{ route('loan-management.index') }}" class="sidebar-link submenu-link {{ request()->routeIs('loan-management.*') ? 'active-sub' : '' }}">
                         <i class="fas fa-user-clock"></i>
                         <span>Loan Management</span>
+                    </a>
+                    <a href="{{ route('store-credit.index') }}" class="sidebar-link submenu-link {{ request()->routeIs('store-credit.*') ? 'active-sub' : '' }}">
+                        <i class="fas fa-credit-card"></i>
+                        <span>Store Credit</span>
                     </a>
                 </div>
             </div>

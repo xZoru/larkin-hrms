@@ -77,6 +77,53 @@ class LoanRequestController extends Controller
         return view('loan-requests.index', compact('loans'));
     }
 
+    public function storeCredit()
+    {
+        $user = auth()->user();
+        $companyId = $user->getCurrentCompanyId();
+        $allowedTypes = $user->getAllowedEmployeeTypes();
+        $employees = Employee::where('company_id', $companyId)->where('status', 'Active')
+            ->whereIn('employee_type', $allowedTypes)->orderBy('last_name')->orderBy('first_name')->get();
+        $storeCredits = Loan::with(['employee', 'approver', 'releaser', 'creator'])
+            ->where('company_id', $companyId)->where('loan_type', 'Store Credit')
+            ->latest()->paginate(15);
+
+        return view('loan-requests.store-credit', compact('employees', 'storeCredits'));
+    }
+
+    public function storeCreditRequest(Request $request)
+    {
+        $user = auth()->user();
+        $companyId = $user->getCurrentCompanyId();
+        $allowedTypes = $user->getAllowedEmployeeTypes();
+        $data = $request->validate([
+            'employee_id' => 'required|exists:employees,id',
+            'amount' => 'required|numeric|min:1',
+            'deduction_per_cutoff' => 'required|numeric|min:0.01',
+        ]);
+        $employee = Employee::where('id', $data['employee_id'])->where('company_id', $companyId)
+            ->where('status', 'Active')->whereIn('employee_type', $allowedTypes)->firstOrFail();
+        $amount = (float) $data['amount'];
+        $deduction = min((float) $data['deduction_per_cutoff'], $amount);
+
+        Loan::create([
+            'company_id' => $companyId,
+            'employee_id' => $employee->id,
+            'loan_type' => 'Store Credit',
+            'amount' => $amount,
+            'deduction_per_cutoff' => $deduction,
+            'remaining_balance' => $amount,
+            'total_paid' => 0,
+            'installment_count' => (int) ceil($amount / $deduction),
+            'payments_made' => 0,
+            'reason' => null,
+            'status' => 'Pending',
+            'created_by' => Auth::id(),
+        ]);
+
+        return redirect()->route('store-credit.index')->with('success', 'Store credit request created.');
+    }
+
     public function create()
     {
         $user = auth()->user();
