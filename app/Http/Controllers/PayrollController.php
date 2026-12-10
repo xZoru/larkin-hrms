@@ -7,6 +7,7 @@ use App\Models\Payroll;
 use App\Models\PayrollItem;
 use App\Models\AttendanceSummary;
 use App\Models\Loan;
+use App\Models\StoreCredit;
 use App\Models\TaxTable;
 use App\Models\Branch;
 use App\Exports\PayrollSummaryExport;
@@ -561,18 +562,25 @@ class PayrollController extends Controller
 
     private function calculateStoreCreditDeduction($employee, $payrollId = null)
     {
-        $credits = Loan::where('company_id', $employee->company_id)
+        if (!$payrollId) {
+            return 0;
+        }
+
+        $credits = StoreCredit::where('company_id', $employee->company_id)
             ->where('employee_id', $employee->id)
-            ->where('loan_type', 'Store Credit')
-            ->where('status', 'Released')
-            ->where('remaining_balance', '>', 0)
+            ->whereNull('payroll_id')
             ->get();
 
         $total = 0;
         foreach ($credits as $credit) {
-            $deduction = min((float) $credit->deduction_per_cutoff, (float) $credit->remaining_balance);
-            $total += $deduction;
-            $credit->addPayment($deduction, $payrollId, 'Store credit deduction from payroll');
+            // Claim the entry for this payrun once so a later payrun cannot
+            // deduct the same store credit a second time.
+            $claimed = StoreCredit::whereKey($credit->id)
+                ->whereNull('payroll_id')
+                ->update(['payroll_id' => $payrollId]);
+            if ($claimed) {
+                $total += (float) $credit->amount;
+            }
         }
 
         return round($total, 2);

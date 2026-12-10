@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Loan;
 use App\Models\Employee;
 use App\Models\LoanPayment;
+use App\Models\StoreCredit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -84,8 +85,8 @@ class LoanRequestController extends Controller
         $allowedTypes = $user->getAllowedEmployeeTypes();
         $employees = Employee::where('company_id', $companyId)->where('status', 'Active')
             ->whereIn('employee_type', $allowedTypes)->orderBy('last_name')->orderBy('first_name')->get();
-        $storeCredits = Loan::with(['employee', 'approver', 'releaser', 'creator'])
-            ->where('company_id', $companyId)->where('loan_type', 'Store Credit')
+        $storeCredits = StoreCredit::with(['employee', 'payroll'])
+            ->where('company_id', $companyId)
             ->latest()->paginate(15);
 
         return view('loan-requests.store-credit', compact('employees', 'storeCredits'));
@@ -102,26 +103,14 @@ class LoanRequestController extends Controller
         ]);
         $employee = Employee::where('id', $data['employee_id'])->where('company_id', $companyId)
             ->where('status', 'Active')->whereIn('employee_type', $allowedTypes)->firstOrFail();
-        $amount = (float) $data['amount'];
-        // Store credit is repaid in full from the next fortnight's payroll.
-        $deduction = $amount;
-
-        Loan::create([
+        StoreCredit::create([
             'company_id' => $companyId,
             'employee_id' => $employee->id,
-            'loan_type' => 'Store Credit',
-            'amount' => $amount,
-            'deduction_per_cutoff' => $deduction,
-            'remaining_balance' => $amount,
-            'total_paid' => 0,
-            'installment_count' => (int) ceil($amount / $deduction),
-            'payments_made' => 0,
-            'reason' => null,
-            'status' => 'Pending',
+            'amount' => $data['amount'],
             'created_by' => Auth::id(),
         ]);
 
-        return redirect()->route('store-credit.index')->with('success', 'Store credit request created.');
+        return redirect()->route('store-credit.index')->with('success', 'Store credit recorded for the next fortnightly payrun.');
     }
 
     public function create()

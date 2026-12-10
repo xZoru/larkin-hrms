@@ -35,21 +35,12 @@
 
     <div class="overflow-x-auto rounded-lg bg-white shadow">
         <table class="w-full text-left text-sm">
-            <thead class="bg-gray-50"><tr><th class="p-3">Employee</th><th class="p-3">Type</th><th class="p-3 text-right">Amount</th><th class="p-3 text-right">Deduction / FN</th><th class="p-3 text-right">Balance</th><th class="p-3">Status</th><th class="p-3">Date</th><th class="p-3">Actions</th></tr></thead>
+            <thead class="bg-gray-50"><tr><th class="p-3">Employee</th><th class="p-3 text-right">Store Credit Deduction</th><th class="p-3">Payrun</th><th class="p-3">Date Entered</th></tr></thead>
             <tbody>
             @forelse($storeCredits as $credit)
-                <tr class="border-t"><td class="p-3">{{ $credit->employee->full_name }}</td><td class="p-3">Store Credit</td><td class="p-3 text-right">K {{ number_format($credit->amount, 2) }}</td><td class="p-3 text-right">K {{ number_format($credit->deduction_per_cutoff, 2) }}</td><td class="p-3 text-right">K {{ number_format($credit->remaining_balance, 2) }}</td><td class="p-3">{{ $credit->status }}</td><td class="p-3">{{ $credit->created_at->format('d M Y') }}</td>
-                    <td class="p-3"><div class="flex gap-2">
-                        @if($credit->status === 'Pending')
-                            <form method="POST" action="{{ route('loan-requests.approve', $credit) }}">@csrf<button class="text-green-700" type="submit">Approve</button></form>
-                        @endif
-                        @if($credit->status === 'Approved')
-                            <form method="POST" action="{{ route('loan-requests.release', $credit) }}">@csrf<button class="text-blue-700" type="submit">Release</button></form>
-                        @endif
-                    </div></td>
-                </tr>
+                <tr class="border-t"><td class="p-3">{{ $credit->employee->full_name }}</td><td class="p-3 text-right">K {{ number_format($credit->amount, 2) }}</td><td class="p-3">{{ $credit->payroll ? 'FN ' . $credit->payroll->fortnight_number : 'Next fortnightly payrun' }}</td><td class="p-3">{{ $credit->created_at->format('d M Y') }}</td></tr>
             @empty
-                <tr><td colspan="8" class="p-6 text-center text-gray-500">No store credit requests yet.</td></tr>
+                <tr><td colspan="4" class="p-6 text-center text-gray-500">No store credits have been entered yet.</td></tr>
             @endforelse
             </tbody>
         </table>
