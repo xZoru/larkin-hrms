@@ -99,12 +99,12 @@ class LoanRequestController extends Controller
         $data = $request->validate([
             'employee_id' => 'required|exists:employees,id',
             'amount' => 'required|numeric|min:1',
-            'deduction_per_cutoff' => 'required|numeric|min:0.01',
         ]);
         $employee = Employee::where('id', $data['employee_id'])->where('company_id', $companyId)
             ->where('status', 'Active')->whereIn('employee_type', $allowedTypes)->firstOrFail();
         $amount = (float) $data['amount'];
-        $deduction = min((float) $data['deduction_per_cutoff'], $amount);
+        // Store credit is repaid in full from the next fortnight's payroll.
+        $deduction = $amount;
 
         Loan::create([
             'company_id' => $companyId,
