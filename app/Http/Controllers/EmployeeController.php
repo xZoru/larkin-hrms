@@ -87,9 +87,12 @@ class EmployeeController extends Controller
             ->paginate(20);
 
         $positions = $this->getPositionSuggestions($companyId);
+        $departments = Department::where('company_id', $companyId)
+            ->orderBy('name')
+            ->get();
 
         $branches = Branch::where('company_id', $companyId)->where('is_active', true)->orderBy('name')->get();
-        return view('employees.index', compact('employees', 'positions', 'branches'));
+        return view('employees.index', compact('employees', 'positions', 'departments', 'branches'));
     }
 
     // Show the form for creating a new employee
