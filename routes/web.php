@@ -161,6 +161,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/loan-requests/create', [LoanRequestController::class, 'create'])->name('loan-requests.create');
     Route::get('/store-credit', [LoanRequestController::class, 'storeCredit'])->name('store-credit.index');
     Route::post('/store-credit', [LoanRequestController::class, 'storeCreditRequest'])->name('store-credit.store');
+    Route::delete('/store-credit/{storeCredit}', [PayrollController::class, 'destroyStoreCredit'])->name('store-credit.destroy');
     Route::post('/loan-requests', [LoanRequestController::class, 'store'])->name('loan-requests.store');
     Route::post('/loan-requests/bulk-approve', [LoanRequestController::class, 'bulkApprove'])->name('loan-requests.bulk-approve');
     Route::post('/loan-requests/bulk-release', [LoanRequestController::class, 'bulkRelease'])->name('loan-requests.bulk-release');

@@ -322,7 +322,7 @@
                 
                 <select name="department" class="filter-select" style="min-width: 130px;">
                     <option value="">All Departments</option>
-                    @foreach(\App\Models\Department::where('company_id', auth()->user()->company_id)->get() as $dept)
+                    @foreach($departments as $dept)
                         <option value="{{ $dept->id }}" {{ request('department') == $dept->id ? 'selected' : '' }}>{{ $dept->name }}</option>
                     @endforeach
                 </select>
