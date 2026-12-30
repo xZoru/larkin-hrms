@@ -12,6 +12,8 @@ use App\Http\Controllers\ABAGeneratorController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\TaxTableController;
 use App\Http\Controllers\HolidayController;
+use App\Http\Controllers\FortnightController;
+use App\Http\Controllers\MinimumWageRateController;
 use App\Http\Controllers\CompanyBankDetailsController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\LeaveController;
@@ -144,6 +146,8 @@ Route::middleware(['auth'])->group(function () {
     ->name('payroll.export-excel');
     Route::post('/payroll/{payroll}/update-status', [PayrollController::class, 'updateStatus'])
     ->name('payroll.update-status');
+    Route::post('/payroll/{payroll}/minimum-wage-review', [PayrollController::class, 'acknowledgeMinimumWage'])
+    ->name('payroll.minimum-wage-review');
 
     Route::get('/settlement-payments', [EmployeeSettlementPaymentController::class, 'index'])->name('settlements.index');
     Route::get('/final-pay', [EmployeeSettlementPaymentController::class, 'createFinalPay'])->name('settlements.final-pay.create');
@@ -221,6 +225,21 @@ Route::middleware(['auth'])->prefix('holidays')->name('holidays.')->group(functi
     Route::delete('/{holiday}', [HolidayController::class, 'destroy'])->name('destroy');
     Route::post('/{holiday}/toggle', [HolidayController::class, 'toggle'])->name('toggle');
 });
+// ============ FORTNIGHTS ROUTES ============
+Route::middleware(['auth', 'can:view-payroll'])->prefix('fortnights')->name('fortnights.')->group(function () {
+    Route::get('/', [FortnightController::class, 'index'])->name('index');
+    Route::get('/suggest', [FortnightController::class, 'suggest'])->name('suggest');
+    Route::post('/', [FortnightController::class, 'store'])->name('store');
+    Route::delete('/year/{year}', [FortnightController::class, 'destroyYear'])->whereNumber('year')->name('destroy-year');
+});
+
+// ============ MINIMUM WAGE ROUTES ============
+Route::middleware(['auth', 'can:view-payroll'])->prefix('minimum-wage')->name('minimum-wage.')->group(function () {
+    Route::get('/', [MinimumWageRateController::class, 'index'])->name('index');
+    Route::post('/', [MinimumWageRateController::class, 'store'])->name('store');
+    Route::delete('/{minimumWageRate}', [MinimumWageRateController::class, 'destroy'])->name('destroy');
+});
+
 // ============ COMPANY BANK DETAILS ROUTES ============
 Route::middleware(['auth'])->prefix('company-bank-details')->name('company-bank-details.')->group(function () {
     Route::get('/', [CompanyBankDetailsController::class, 'index'])->name('index');

@@ -285,12 +285,32 @@
                                         <th class="col-kina">Kina</th>
                                     </tr>
 
+                                    @php
+                                        // Minimum wage breakdown (National employees, only when a top-up applied).
+                                        $mw = $item->details['minimum_wage'] ?? null;
+                                        $mwLines = (is_array($mw) && ($mw['adjustment'] ?? 0) > 0) ? ($mw['segments'] ?? []) : [];
+                                        $mwRows = $mwLines ? count($mwLines) + 1 : 0;
+                                    @endphp
                                     <tr>
-                                        <td class="section-label" rowspan="6">GROSS</td>
+                                        <td class="section-label" rowspan="{{ 6 + $mwRows }}">GROSS</td>
                                         <td>Regular Hrs</td>
                                         <td class="col-hours">{{ number_format($item->regular_hours ?? 0, 2) }}</td>
                                         <td class="col-kina">{{ number_format($item->regular_pay ?? 0, 2) }}</td>
                                     </tr>
+                                    @foreach($mwLines as $segment)
+                                        <tr style="font-size: 90%; color: #444;">
+                                            <td>&nbsp;&nbsp;{{ \Carbon\Carbon::parse($segment['start'])->format('d/m') }}-{{ \Carbon\Carbon::parse($segment['end'])->format('d/m/y') }} @ {{ number_format($segment['applicable_rate'], 2) }}</td>
+                                            <td class="col-hours">{{ number_format($segment['hours'], 2) }}</td>
+                                            <td class="col-kina">{{ number_format($segment['earnings'], 2) }}</td>
+                                        </tr>
+                                    @endforeach
+                                    @if($mwLines)
+                                        <tr style="font-size: 90%; color: #444;">
+                                            <td>&nbsp;&nbsp;incl. Min. Wage Adj.</td>
+                                            <td class="col-hours"></td>
+                                            <td class="col-kina">{{ number_format($mw['adjustment'], 2) }}</td>
+                                        </tr>
+                                    @endif
                                     <tr>
                                         <td>OT - 1.5</td>
                                         <td class="col-hours">{{ number_format($item->overtime_hours ?? 0, 2) }}</td>

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use App\Services\ABAGeneratorService;
+use App\Services\MinimumWageService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -99,7 +100,7 @@ class PayrollController extends Controller
         $period = $fortnight ? $this->getFortnightPeriod($fortnight) : null;
         $branches = Branch::where('company_id', $companyId)->where('is_active', true)->orderBy('name')->get();
 
-        $allFortnights = $this->getAllFortnights();
+        $allFortnights = \App\Services\FortnightService::selectable($fortnight);
         
         $fortnightPeriods = [];
         foreach ($allFortnights as $fn) {
@@ -271,6 +272,22 @@ class PayrollController extends Controller
         
         // Calculate FN RATE / BASIC PAY (unchanged, always the actual basic pay)
         $basicPay = round($regularHours * $calculationHourlyRate, 2);
+
+        // PNG minimum wage: top regular earnings up to the effective-dated
+        // minimum (National employees only; null for expatriates). The
+        // top-up is ordinary pay, so it joins Basic Pay; every formula below
+        // is unchanged and adjustment is 0 for anyone at/above the minimum.
+        $minimumWage = app(MinimumWageService::class)->assess($employee, (string) $fortnight, [
+            'regular' => (float) $regularHours,
+            'overtime' => (float) $overtimeHours,
+            'sunday' => (float) $sundayHours,
+            'holiday' => (float) $holidayHours,
+        ], (float) $calculationHourlyRate);
+        if ($minimumWage) {
+            $minimumWage['base_regular_pay'] = $basicPay;
+            $basicPay = round($basicPay + $minimumWage['adjustment'], 2);
+        }
+
         $overtimePay = round($overtimeHours * $calculationHourlyRate * 1.5, 2);
         $sundayPay = round($sundayHours * $calculationHourlyRate * 2, 2);
         // Holiday credits are paid at the employee's standard hourly rate.
@@ -357,10 +374,11 @@ class PayrollController extends Controller
             'net_pay' => $netPay,
             'payment_method' => $employee->payment_method ?? 'Bank Transfer',
             'bank_account' => $employee->getBankAccountDetails()['account_number'] ?? null,
-            'details' => [
+            'details' => array_filter([
                 'company_name' => $employee->company->name ?? '',
                 'employee_type' => $employee->employee_type,
-            ]
+                'minimum_wage' => $minimumWage,
+            ], fn ($value) => $value !== null),
         ];
     }
 
@@ -702,7 +720,8 @@ public function summary(Request $request)
     $totalOtherDeductions = 0;
     $totalBasic = 0;
     $totalRegular = 0;
-    
+    $minimumWageReview = null;
+
     if ($selectedFortnight) {
         $payroll = $payroll ?: Payroll::where('company_id', $companyId)
             ->where('fortnight_number', $selectedFortnight)
@@ -775,6 +794,7 @@ public function summary(Request $request)
             $totalOtherDeductions = $payrollItems->sum('other_deductions');
             $totalBasic = $payrollItems->sum('regular_pay');
             $totalRegular = $payrollItems->sum('regular_pay');
+            $minimumWageReview = $this->minimumWageReview($payroll, $payrollItems);
         } else {
             $period = $this->getFortnightPeriod($selectedFortnight);
         }
@@ -830,9 +850,68 @@ public function summary(Request $request)
         'employees',
         'branches',
         'availablePayruns',
-        'taxTables' //  ADDED THIS
+        'taxTables', //  ADDED THIS
+        'minimumWageReview'
     ));
 }
+
+    /**
+     * Minimum wage review figures for a payrun, read from the assessment
+     * stored on each payroll item when it was calculated. Null when no item
+     * was assessed (payruns created before this feature, expatriate-only).
+     */
+    private function minimumWageReview(Payroll $payroll, $items = null): ?array
+    {
+        $items = $items ?? $payroll->items()->with('employee')->get();
+        $assessed = $items->filter(fn ($item) => is_array($item->details['minimum_wage'] ?? null));
+
+        if ($assessed->isEmpty()) {
+            return null;
+        }
+
+        $byStatus = $assessed->groupBy(fn ($item) => $item->details['minimum_wage']['status']);
+        $reviewed = $payroll->summary['minimum_wage_review'] ?? null;
+
+        $adjusted = $byStatus->get(MinimumWageService::STATUS_ADJUSTED, collect())->count();
+        $review = $byStatus->get(MinimumWageService::STATUS_REVIEW, collect())->count();
+
+        return [
+            'adjusted' => $adjusted,
+            'unchanged' => $byStatus->get(MinimumWageService::STATUS_UNCHANGED, collect())->count(),
+            'review' => $review,
+            'review_items' => $byStatus->get(MinimumWageService::STATUS_REVIEW, collect())->values(),
+            'additional_cost' => round($assessed->sum(fn ($item) => (float) $item->details['minimum_wage']['adjustment']), 2),
+            'requires_acknowledgement' => ($adjusted + $review) > 0,
+            'acknowledged' => $reviewed,
+        ];
+    }
+
+    /** Payroll officer confirms the minimum wage adjustments were reviewed. */
+    public function acknowledgeMinimumWage(Payroll $payroll)
+    {
+        if ($payroll->company_id !== auth()->user()->getCurrentCompanyId()) {
+            abort(403, 'You are not authorized to review this payroll.');
+        }
+
+        $summary = $payroll->summary ?? [];
+        $summary['minimum_wage_review'] = [
+            'reviewed_by' => auth()->id(),
+            'reviewed_by_name' => auth()->user()->name,
+            'reviewed_at' => now()->toDateTimeString(),
+        ];
+        $payroll->update(['summary' => $summary]);
+
+        return redirect()->route('payroll.summary', ['payroll_id' => $payroll->id])
+            ->with('success', 'Minimum wage adjustments marked as reviewed. The payroll can now be approved.');
+    }
+
+    /** True when the payrun has minimum wage changes nobody has reviewed yet. */
+    private function minimumWageReviewPending(Payroll $payroll): bool
+    {
+        $review = $this->minimumWageReview($payroll);
+
+        return $review && $review['requires_acknowledgement'] && !$review['acknowledged'];
+    }
 
     /**
      * Bulk update payroll items from the summary page
@@ -1173,6 +1252,11 @@ public function printSigning($payrollId)
     // ============ APPROVE PAYROLL ============
     public function approve(Payroll $payroll)
     {
+        if ($this->minimumWageReviewPending($payroll)) {
+            return redirect()->route('payroll.summary', ['payroll_id' => $payroll->id])
+                ->with('error', 'Review the minimum wage adjustments for this payroll before approving it.');
+        }
+
         $payroll->status = 'Approved';
         $payroll->approved_by = auth()->id();
         $payroll->approved_at = now();
@@ -1188,6 +1272,11 @@ public function printSigning($payrollId)
         $request->validate([
             'status' => 'required|in:Draft,Approved,Paid,Locked',
         ]);
+
+        if ($request->status !== 'Draft' && $this->minimumWageReviewPending($payroll)) {
+            return redirect()->route('payroll.summary', ['payroll_id' => $payroll->id])
+                ->with('error', 'Review the minimum wage adjustments for payroll FN' . $payroll->fortnight_number . ' before changing its status to ' . $request->status . '.');
+        }
 
         $payroll->status = $request->status;
 
@@ -1229,31 +1318,12 @@ public function printSigning($payrollId)
     // ============ HELPER METHODS ============
     public function getFortnightPeriod($fortnight)
     {
-        $year = (int)substr($fortnight, 0, 2);
-        $week = (int)substr($fortnight, 2);
-        $fullYear = 2000 + $year;
-        $start = Carbon::createFromDate($fullYear - 1, 12, 25)->addDays(($week - 1) * 14);
-        $end = $start->copy()->addDays(13);
-        return ['start' => $start, 'end' => $end];
-    }
-    
-    public function getCurrentFortnight()
-    {
-        $year = date('y');
-        $start = Carbon::createFromDate(date('Y') - 1, 12, 25);
-        $daysSinceStart = $start->diffInDays(now()) + 1;
-        $fortnight = ceil($daysSinceStart / 14);
-        return $year . str_pad($fortnight, 2, '0', STR_PAD_LEFT);
+        return \App\Services\FortnightService::period((string) $fortnight);
     }
 
-    private function getAllFortnights()
+    public function getCurrentFortnight()
     {
-        $year = date('y');
-        $fortnights = [];
-        for ($i = 1; $i <= 26; $i++) {
-            $fortnights[] = $year . str_pad($i, 2, '0', STR_PAD_LEFT);
-        }
-        return $fortnights;
+        return \App\Services\FortnightService::current();
     }
     
     public function exportExcel($payrollId)

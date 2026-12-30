@@ -838,11 +838,7 @@
                                             ->pluck('fortnight_number')
                                             ->toArray();
                                         if (empty($employeeFortnights)) {
-                                            $currentYear = date('y');
-                                            for ($i = 1; $i <= 26; $i++) {
-                                                $employeeFortnights[] = $currentYear . str_pad($i, 2, '0', STR_PAD_LEFT);
-                                            }
-                                            $employeeFortnights = array_reverse($employeeFortnights);
+                                            $employeeFortnights = array_reverse(\App\Services\FortnightService::selectable());
                                         }
                                         $selectedFortnight = request('fortnight') ?? ($employeeFortnights[0] ?? null);
                                     @endphp

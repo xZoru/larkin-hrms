@@ -858,12 +858,8 @@ private function nasfundConsolidatedCompanies()
      */
     private function getFortnightPeriod($fortnight)
     {
-        $year = (int)substr($fortnight, 0, 2);
-        $week = (int)substr($fortnight, 2);
-        $fullYear = 2000 + $year;
-        $start = Carbon::createFromDate($fullYear - 1, 12, 25)->addDays(($week - 1) * 14);
-        $end = $start->copy()->addDays(13);
-        
+        ['start' => $start, 'end' => $end] = \App\Services\FortnightService::period((string) $fortnight);
+
         return (object) [
             'start' => $start,
             'end' => $end,

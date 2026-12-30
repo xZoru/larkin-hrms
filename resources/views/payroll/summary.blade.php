@@ -594,6 +594,12 @@
                     {{ session('success') }}
                 </div>
             @endif
+            @if(session('error'))
+                <div style="background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:10px 14px; border-radius:8px; margin-bottom:16px; font-size:13px;">
+                    <i class="fas fa-exclamation-circle"></i>
+                    {{ session('error') }}
+                </div>
+            @endif
 
             <!-- Action Bar -->
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-5">
@@ -636,6 +642,10 @@
                 </div>
             </div>
 
+            @if($minimumWageReview)
+                @include('payroll.partials.minimum-wage-review', ['review' => $minimumWageReview, 'payroll' => $payroll])
+            @endif
+
             <!-- Payroll Table -->
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
                 <div class="table-wrap">
@@ -672,6 +682,14 @@
                                         @if($item->employee)
                                             <div class="employee-number">{{ $item->employee->employee_number ?? '' }}</div>
                                             <div class="employee-name">{{ $item->employee->full_name ?? 'N/A' }}</div>
+                                            @if(is_array($item->details['minimum_wage'] ?? null))
+                                                @php $mwStatus = $item->details['minimum_wage']['status']; @endphp
+                                                <button type="button" class="mw-badge mw-{{ \Illuminate\Support\Str::slug($mwStatus) }}"
+                                                    onclick="toggleMinimumWage({{ $item->id }})"
+                                                    title="Minimum wage check: click for details">
+                                                    {{ $mwStatus }} <i class="fas fa-chevron-down" id="mw-chevron-{{ $item->id }}"></i>
+                                                </button>
+                                            @endif
                                         @else
                                             @php $details = $item->details; @endphp
                                             <div class="employee-number" style="color:#ef4444; font-size:10px;">
@@ -803,7 +821,15 @@
                                             readonly>
                                     </td>
                                 </tr>
-                                
+                                @if(is_array($item->details['minimum_wage'] ?? null))
+                                    {{-- Breakdown row: no inputs, so it adds nothing to the JS totals. --}}
+                                    <tr class="mw-detail-row" id="mw-detail-{{ $item->id }}" style="display:none;">
+                                        <td colspan="16">
+                                            @include('payroll.partials.minimum-wage-detail', ['mw' => $item->details['minimum_wage'], 'item' => $item])
+                                        </td>
+                                    </tr>
+                                @endif
+
                                 @endforeach
                             </tbody>
                             <tfoot>

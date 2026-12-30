@@ -11,6 +11,7 @@ use App\Models\Company;
 use App\Models\Branch;
 use App\Models\LeaveRequest;
 use App\Services\SickLeavePolicy;
+use App\Services\FortnightService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
@@ -47,13 +48,8 @@ class AttendanceController extends Controller
         }
 
         // Get all fortnights for dropdown
-        $fortnights = [];
-        $fortnightPeriods = [];
-        for ($i = 1; $i <= 26; $i++) {
-            $fn = date('y') . str_pad($i, 2, '0', STR_PAD_LEFT);
-            $fortnights[] = $fn;
-            $fortnightPeriods[$fn] = $this->getFortnightPeriod($fn);
-        }
+        $fortnights = FortnightService::selectable($fortnight);
+        $fortnightPeriods = FortnightService::periodsFor($fortnights);
 
         $period = $this->getFortnightPeriod($fortnight);
         $branches = Branch::where('company_id', $companyId)->where('is_active', true)->orderBy('name')->get();
@@ -324,13 +320,8 @@ class AttendanceController extends Controller
         $period = $this->getFortnightPeriod($fortnight);
         $generated = $request->boolean('generated');
 
-        $fortnights = [];
-        $fortnightPeriods = [];
-        for ($i = 1; $i <= 26; $i++) {
-            $fn = date('y') . str_pad($i, 2, '0', STR_PAD_LEFT);
-            $fortnights[] = $fn;
-            $fortnightPeriods[$fn] = $this->getFortnightPeriod($fn);
-        }
+        $fortnights = FortnightService::selectable($fortnight);
+        $fortnightPeriods = FortnightService::periodsFor($fortnights);
 
         $branches = Branch::where('company_id', $companyId)
             ->where('is_active', true)
@@ -852,36 +843,19 @@ public function summaryBulkUpdate(Request $request)
 
     public function getCurrentFortnight()
     {
-        $year = date('y');
-        $start = Carbon::createFromDate(date('Y') - 1, 12, 25)->startOfDay();
-        $daysSinceStart = $start->diffInDays(now()) + 1;
-        $fortnight = ceil($daysSinceStart / 14);
-        return $year . str_pad($fortnight, 2, '0', STR_PAD_LEFT);
+        return FortnightService::current();
     }
 
     private function getFortnightNumber($date)
     {
-        $date = Carbon::parse($date);
-        $year = $date->format('y');
-        $dayOfYear = $date->dayOfYear;
-        $fortnight = ceil($dayOfYear / 14);
-        return $year . str_pad($fortnight, 2, '0', STR_PAD_LEFT);
+        return FortnightService::forDate($date);
     }
 
+    // Periods come from Management > Fortnights. Start is 00:00:00 and end is
+    // 23:59:59 so holidays on either boundary pass betweenIncluded() checks.
     public function getFortnightPeriod($fortnight)
     {
-        $year = (int)substr($fortnight, 0, 2);
-        $week = (int)substr($fortnight, 2);
-        $fullYear = 2000 + $year;
-        // startOfDay() is required here: Carbon::createFromDate() only overrides
-        // the Y/M/D and silently keeps the current server time-of-day. Without
-        // resetting to midnight, a holiday landing on day 1 of the fortnight
-        // would fail the betweenIncluded() check below (its 00:00:00 timestamp
-        // would be "before" a start that carries e.g. 14:35:00), causing the
-        // holiday credit to be silently dropped.
-        $start = Carbon::createFromDate($fullYear - 1, 12, 25)->addDays(($week - 1) * 14)->startOfDay();
-        $end = $start->copy()->addDays(13)->endOfDay();
-        return ['start' => $start, 'end' => $end];
+        return FortnightService::period((string) $fortnight);
     }
 
     public function show(Request $request, Employee $employee)

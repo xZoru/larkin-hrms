@@ -18,9 +18,9 @@
         </div>
 
         <!-- Management Dropdown -->
-        @if(auth()->user()->isSuperAdmin() || auth()->user()->hasAnyPermission(['view-departments', 'view-company-bank-details', 'view-tax-tables', 'view-holidays']))
+        @if(auth()->user()->isSuperAdmin() || auth()->user()->hasAnyPermission(['view-departments', 'view-company-bank-details', 'view-tax-tables', 'view-holidays', 'view-payroll']))
         <div class="nav-section">
-            <div class="sidebar-dropdown" x-data="{ open: {{ request()->routeIs('departments.*') || request()->routeIs('tax-tables.*') || request()->routeIs('holidays.*') || request()->routeIs('company-bank-details.*') ? 'true' : 'false' }} }">
+            <div class="sidebar-dropdown" x-data="{ open: {{ request()->routeIs('departments.*') || request()->routeIs('tax-tables.*') || request()->routeIs('holidays.*') || request()->routeIs('fortnights.*') || request()->routeIs('minimum-wage.*') || request()->routeIs('company-bank-details.*') ? 'true' : 'false' }} }">
                 <button @click="open = !open" class="sidebar-link" :class="{ 'active': open }">
                     <i class="fas fa-cogs"></i>
                     <span>Management</span>
@@ -55,6 +55,17 @@
                     <a href="{{ route('holidays.index') }}" class="sidebar-link submenu-link {{ request()->routeIs('holidays.*') ? 'active-sub' : '' }}">
                         <i class="fas fa-calendar-day"></i>
                         <span>Holidays</span>
+                    </a>
+                    @endcan
+
+                    @can('view-payroll')
+                    <a href="{{ route('fortnights.index') }}" class="sidebar-link submenu-link {{ request()->routeIs('fortnights.*') ? 'active-sub' : '' }}">
+                        <i class="fas fa-calendar-week"></i>
+                        <span>Fortnights</span>
+                    </a>
+                    <a href="{{ route('minimum-wage.index') }}" class="sidebar-link submenu-link {{ request()->routeIs('minimum-wage.*') ? 'active-sub' : '' }}">
+                        <i class="fas fa-balance-scale"></i>
+                        <span>Minimum Wage</span>
                     </a>
                     @endcan
                 </div>
